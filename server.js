@@ -135,13 +135,42 @@ app.get("/api/pessoas", auth, async (req, res) => {
   res.json(rs.map(r => ({ id: String(r._id), nome: r.nome || "", ts: r.ts })));
 });
 
-// Editar o nome de um participante no painel administrativo.
+// Buscar todos os dados de uma participação para preencher a edição.
+app.get("/api/pessoas/:id", auth, async (req, res) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ erro: "Participante inválido." });
+    const pessoa = await col.findOne({ _id: new ObjectId(req.params.id) });
+    if (!pessoa) return res.status(404).json({ erro: "Participante não encontrado." });
+    res.json({ id: String(pessoa._id), nome: pessoa.nome || "", ts: pessoa.ts, a: pessoa.a || {} });
+  } catch (error) {
+    console.error("Erro ao buscar participante:", error);
+    res.status(500).json({ erro: "Não foi possível carregar os dados do participante." });
+  }
+});
+
+// Salvar nome e todas as respostas editadas.
 app.patch("/api/pessoas/:id", auth, async (req, res) => {
   try {
     if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ erro: "Participante inválido." });
     const nome = typeof req.body?.nome === "string" ? req.body.nome.trim().slice(0, 120) : "";
-    if (nome.length < 2) return res.status(400).json({ erro: "Informe um nome com pelo menos 2 caracteres." });
-    const result = await col.updateOne({ _id: new ObjectId(req.params.id) }, { $set: { nome } });
+    if (nome.length < 2) return res.status(400).json({ erro: "Informe o nome completo." });
+    const entrada = req.body?.a || {}, a = {};
+    for (const q of PERGUNTAS) {
+      const v = entrada[q.id];
+      if (q.tipo === "opcao") {
+        if (!q.ops.includes(v)) return res.status(400).json({ erro: `Responda corretamente: ${q.t}` });
+        a[q.id] = v;
+      } else if (q.tipo === "multi") {
+        if (!Array.isArray(v) || !v.length || !v.every(x => q.ops.includes(x)))
+          return res.status(400).json({ erro: `Responda corretamente: ${q.t}` });
+        a[q.id] = [...new Set(v)];
+      } else if (q.tipo === "texto") {
+        if (typeof v !== "string" || !v.trim())
+          return res.status(400).json({ erro: `Preencha: ${q.t}` });
+        a[q.id] = v.trim().slice(0, 500);
+      }
+    }
+    const result = await col.updateOne({ _id: new ObjectId(req.params.id) }, { $set: { nome, a } });
     if (!result.matchedCount) return res.status(404).json({ erro: "Participante não encontrado." });
     transmitir();
     res.json({ ok: true });

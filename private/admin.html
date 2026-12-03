@@ -33,14 +33,34 @@ h1{font-size:1.5rem;margin:8px 0}
 .n{color:var(--mut);white-space:nowrap}
 .txt{border-top:1px solid var(--bd);padding:8px 0;font-size:.9rem}
 .acoes-pessoa{display:flex;gap:6px;flex-wrap:wrap}.acao{border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:6px 9px;border-radius:8px;cursor:pointer;font:inherit;font-size:.82rem}.acao.editar{border-color:#6d5efc}.acao.excluir{border-color:#dc2626;color:#dc2626}.acao:disabled{opacity:.5;cursor:wait}
+
+.modal-fundo{position:fixed;inset:0;background:rgba(10,15,30,.72);display:none;align-items:flex-start;justify-content:center;padding:18px;overflow:auto;z-index:99}
+.modal-fundo.aberto{display:flex}
+.modal{width:min(760px,100%);background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:16px;padding:20px;margin:auto}
+.modal h2{font-size:1.2rem;margin:0 0 6px}.modal-intro{color:var(--mut);margin:0 0 16px}
+.campo-edicao{padding:13px 0;border-top:1px solid var(--bd)}.campo-edicao label.titulo{display:block;font-weight:650;margin-bottom:8px}
+.campo-edicao input[type=text],.campo-edicao textarea{width:100%;padding:10px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx);font:inherit}
+.opcao-edicao{display:flex;align-items:flex-start;gap:9px;padding:7px 0;font-weight:400!important}
+.modal-acoes{display:flex;justify-content:flex-end;gap:9px;position:sticky;bottom:-20px;background:var(--card);padding:14px 0 0}
+.modal-acoes button{padding:10px 15px;border-radius:9px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:inherit;cursor:pointer}
+.modal-acoes .salvar{background:#5b4be7;color:#fff;border-color:#5b4be7}
+.modal-acoes button:disabled{opacity:.5;cursor:wait}
 </style></head><body><main>
 <div class="top"><h1>Questionário: Quem sou eu e onde quero chegar?</h1>
  <div class="live"><b id="d" class="dot off"></b><span id="t">Conectando...</span></div>
  <div class="actions"><button class="tg" type="button" id="baixarExcel">⬇️ Exportar Excel</button><button class="tg" type="button" id="baixarPdf">📄 Exportar PDF</button><button class="tg" id="tg">📊 Ver em barras</button></div></div>
 <div id="flash"></div><div class="kpis" id="k"></div>
+<div class="modal-fundo" id="modalEdicao" role="dialog" aria-modal="true" aria-labelledby="tituloEdicao">
+ <div class="modal"><h2 id="tituloEdicao">Editar participante</h2>
+ <p class="modal-intro">Confira e altere o nome e todas as respostas enviadas por esta pessoa.</p>
+ <form id="formEdicao"><div id="camposEdicao"></div>
+ <div class="modal-acoes"><button type="button" id="cancelarEdicao">Cancelar</button><button class="salvar" id="salvarEdicao" type="submit">Salvar todas as alterações</button></div></form>
+ </div>
+</div>
 <div class="card" style="margin-bottom:14px"><h2>Participantes</h2><div id="participantes" class="n">Carregando participantes...</div></div>
 <div class="grid" id="g"></div>
 <script>
+window.PERGUNTAS_ADMIN=[];fetch("/api/perguntas").then(function(r){return r.json()}).then(function(q){window.PERGUNTAS_ADMIN=q}).catch(function(){});
 var COR=["#6d5efc","#22d3ee","#f59e0b","#ef4444","#22c55e","#ec4899","#8b5cf6"];
 var modo="rosca",S=null,ant=null,NS="http://www.w3.org/2000/svg";
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
@@ -74,6 +94,59 @@ function pc(id,idx){
 
 function flashMsg(texto){var f=document.getElementById("flash");f.textContent="";f.appendChild(el("div","msg",texto));}
 
+
+var participanteEditando=null;
+function fecharEdicao(){document.getElementById("modalEdicao").classList.remove("aberto");participanteEditando=null}
+document.getElementById("cancelarEdicao").onclick=fecharEdicao;
+document.getElementById("modalEdicao").addEventListener("click",function(e){if(e.target===this)fecharEdicao()});
+function abrirEdicao(id,botao){
+ botao.disabled=true;
+ fetch("/api/pessoas/"+encodeURIComponent(id),{cache:"no-store"})
+ .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.erro||"Não foi possível carregar.");return d})})
+ .then(function(p){
+  participanteEditando=p.id;
+  var box=document.getElementById("camposEdicao");box.textContent="";
+  var nomeCampo=el("div","campo-edicao"),nomeLabel=el("label","titulo","Nome completo");
+  nomeLabel.htmlFor="ed_nome";var nome=document.createElement("input");nome.type="text";nome.id="ed_nome";nome.required=true;nome.maxLength=120;nome.value=p.nome||"";
+  nomeCampo.appendChild(nomeLabel);nomeCampo.appendChild(nome);box.appendChild(nomeCampo);
+  (window.PERGUNTAS_ADMIN||[]).forEach(function(q,index){
+   var wrap=el("div","campo-edicao"),lab=el("label","titulo",(index+1)+". "+q.t);wrap.appendChild(lab);
+   var valor=p.a?p.a[q.id]:"";
+   if(q.tipo==="texto"){
+    var ta=document.createElement("textarea");ta.rows=4;ta.maxLength=500;ta.required=true;ta.value=valor||"";ta.dataset.pergunta=q.id;wrap.appendChild(ta);
+   }else{
+    q.ops.forEach(function(op,j){
+     var linha=el("label","opcao-edicao"),inp=document.createElement("input");inp.type=q.tipo==="multi"?"checkbox":"radio";inp.name="ed_"+q.id;inp.value=op;inp.checked=q.tipo==="multi"?(Array.isArray(valor)&&valor.indexOf(op)>-1):valor===op;inp.dataset.pergunta=q.id;
+     linha.appendChild(inp);linha.appendChild(document.createTextNode(op));wrap.appendChild(linha);
+    });
+   }
+   box.appendChild(wrap);
+  });
+  document.getElementById("modalEdicao").classList.add("aberto");
+  document.getElementById("ed_nome").focus();
+ }).catch(function(e){alert(e.message)}).finally(function(){botao.disabled=false});
+}
+document.getElementById("formEdicao").onsubmit=function(e){
+ e.preventDefault();if(!participanteEditando)return;
+ var btn=document.getElementById("salvarEdicao");btn.disabled=true;btn.textContent="Salvando...";
+ var nome=document.getElementById("ed_nome").value.trim(),a={},erro=null;
+ (window.PERGUNTAS_ADMIN||[]).forEach(function(q){
+  if(q.tipo==="texto"){var t=document.querySelector('[data-pergunta="'+q.id+'"]');a[q.id]=t?t.value.trim():""}
+  else if(q.tipo==="multi"){a[q.id]=Array.from(document.querySelectorAll('input[data-pergunta="'+q.id+'"]:checked')).map(function(x){return x.value})}
+  else{var x=document.querySelector('input[name="ed_'+q.id+'"]:checked');a[q.id]=x?x.value:""}
+  if(q.tipo==="texto"&&!a[q.id])erro="Preencha todas as respostas de texto.";
+  if(q.tipo==="opcao"&&!a[q.id])erro="Selecione uma opção em todas as perguntas.";
+  if(q.tipo==="multi"&&!a[q.id].length)erro="Selecione pelo menos uma opção em todas as perguntas.";
+ });
+ if(nome.length<2)erro="Informe o nome completo.";
+ if(erro){alert(erro);btn.disabled=false;btn.textContent="Salvar todas as alterações";return}
+ fetch("/api/pessoas/"+encodeURIComponent(participanteEditando),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({nome:nome,a:a})})
+ .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.erro||"Falha ao salvar.");return d})})
+ .then(function(){fecharEdicao();carregarPessoas();flashMsg("Nome e todas as respostas foram atualizados com sucesso.");})
+ .catch(function(err){alert(err.message)})
+ .finally(function(){btn.disabled=false;btn.textContent="Salvar todas as alterações"});
+};
+
 function carregarPessoas(){
  fetch("/api/pessoas").then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(lista){
   var box=document.getElementById("participantes");box.textContent="";
@@ -87,15 +160,7 @@ function carregarPessoas(){
    var td=el("td");td.style.cssText="padding:9px;border-bottom:1px solid var(--bd)";
    var actions=el("div","acoes-pessoa"),edit=el("button","acao editar","✏️ Editar"),del=el("button","acao excluir","🗑️ Excluir");
    edit.type=del.type="button";
-   edit.onclick=function(){
-    var novo=prompt("Edite o nome do participante:",p.nome||"");
-    if(novo===null)return;novo=novo.trim();if(novo.length<2){alert("Informe um nome com pelo menos 2 caracteres.");return}
-    edit.disabled=true;
-    fetch("/api/pessoas/"+encodeURIComponent(p.id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({nome:novo})})
-     .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.erro||"Falha ao editar.");return d})})
-     .then(function(){carregarPessoas();flashMsg("Nome atualizado com sucesso.")})
-     .catch(function(e){alert(e.message)}) .finally(function(){edit.disabled=false});
-   };
+   edit.onclick=function(){ abrirEdicao(p.id,edit); };
    del.onclick=function(){
     if(!confirm("Tem certeza de que deseja excluir a participação de "+(p.nome||"este participante")+"? Esta ação não pode ser desfeita."))return;
     del.disabled=true;
