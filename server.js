@@ -1,6 +1,6 @@
 require("dotenv").config();
 const express = require("express"), path = require("path");
-const { MongoClient } = require("mongodb");
+const { MongoClient, ObjectId } = require("mongodb");
 const ExcelJS = require("exceljs");
 const PDFDocument = require("pdfkit");
 const PORT = process.env.PORT || 3000;
@@ -58,7 +58,7 @@ async function iniciar() {
 }
 
 const todas = async () =>
-  col.find({}, { projection: { _id: 0 } }).sort({ ts: 1 }).toArray();
+  col.find({}).sort({ ts: 1 }).toArray();
 
 async function salvar(r) {
   await col.insertOne(r);
@@ -132,7 +132,37 @@ app.get("/api/resultados", auth, async (req, res) => res.json(resumo(await todas
 
 app.get("/api/pessoas", auth, async (req, res) => {
   const rs = await todas();
-  res.json(rs.map(r => ({ nome: r.nome || "", ts: r.ts })));
+  res.json(rs.map(r => ({ id: String(r._id), nome: r.nome || "", ts: r.ts })));
+});
+
+// Editar o nome de um participante no painel administrativo.
+app.patch("/api/pessoas/:id", auth, async (req, res) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ erro: "Participante inválido." });
+    const nome = typeof req.body?.nome === "string" ? req.body.nome.trim().slice(0, 120) : "";
+    if (nome.length < 2) return res.status(400).json({ erro: "Informe um nome com pelo menos 2 caracteres." });
+    const result = await col.updateOne({ _id: new ObjectId(req.params.id) }, { $set: { nome } });
+    if (!result.matchedCount) return res.status(404).json({ erro: "Participante não encontrado." });
+    transmitir();
+    res.json({ ok: true });
+  } catch (error) {
+    console.error("Erro ao editar participante:", error);
+    res.status(500).json({ erro: "Não foi possível editar o participante." });
+  }
+});
+
+// Excluir uma resposta/participação permanentemente.
+app.delete("/api/pessoas/:id", auth, async (req, res) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ erro: "Participante inválido." });
+    const result = await col.deleteOne({ _id: new ObjectId(req.params.id) });
+    if (!result.deletedCount) return res.status(404).json({ erro: "Participante não encontrado." });
+    transmitir();
+    res.json({ ok: true });
+  } catch (error) {
+    console.error("Erro ao excluir participante:", error);
+    res.status(500).json({ erro: "Não foi possível excluir o participante." });
+  }
 });
 
 app.get("/api/exportar/excel", auth, async (req, res) => {

@@ -114,9 +114,10 @@ function fim(){
  s.appendChild(el("p",null,"O futuro que você deseja começa com as escolhas e atitudes de hoje."));
  s.appendChild(el("p","tip","Sua participação foi registrada com sucesso!"));
  var u=el("ul");["Reconheça suas qualidades e identifique o que deseja desenvolver.","Transforme seus sonhos em objetivos claros e possíveis.","Dê um passo de cada vez: pequenas atitudes consistentes constroem grandes mudanças."].forEach(function(x){u.appendChild(el("li",null,x))});
- s.appendChild(u)}
+ s.appendChild(u);
+ var novo=el("button","btn","↻ Responder novamente");novo.style.marginTop="12px";
+ novo.onclick=function(){R={};intro();};s.appendChild(novo)}
 
 fetch("/api/perguntas").then(function(r){return r.json()}).then(function(d){
- P=d;var feito=false;try{feito=localStorage.getItem("resp_autoconhecimento_v1")==="1"}catch(e){}
- feito?fim():intro()}).catch(function(){stage.appendChild(el("p",null,"Não foi possível carregar. Recarregue a página."))});
+ P=d;intro()}).catch(function(){stage.appendChild(el("p",null,"Não foi possível carregar. Recarregue a página."))});
 </script></body></html>

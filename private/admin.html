@@ -32,6 +32,7 @@ h1{font-size:1.5rem;margin:8px 0}
 .bar i{display:block;height:100%;border-radius:6px;animation:gr .8s ease}@keyframes gr{from{width:0!important}}
 .n{color:var(--mut);white-space:nowrap}
 .txt{border-top:1px solid var(--bd);padding:8px 0;font-size:.9rem}
+.acoes-pessoa{display:flex;gap:6px;flex-wrap:wrap}.acao{border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:6px 9px;border-radius:8px;cursor:pointer;font:inherit;font-size:.82rem}.acao.editar{border-color:#6d5efc}.acao.excluir{border-color:#dc2626;color:#dc2626}.acao:disabled{opacity:.5;cursor:wait}
 </style></head><body><main>
 <div class="top"><h1>Questionário: Quem sou eu e onde quero chegar?</h1>
  <div class="live"><b id="d" class="dot off"></b><span id="t">Conectando...</span></div>
@@ -71,14 +72,40 @@ function pc(id,idx){
  var ks=Object.keys(q.contagem),t=soma(q.contagem);if(!t)return 0;
  var n=0;idx.forEach(function(j){n+=q.contagem[ks[j]]||0});return Math.round(n*100/t)}
 
+function flashMsg(texto){var f=document.getElementById("flash");f.textContent="";f.appendChild(el("div","msg",texto));}
+
 function carregarPessoas(){
  fetch("/api/pessoas").then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(lista){
   var box=document.getElementById("participantes");box.textContent="";
   if(!lista.length){box.textContent="Ainda não há participantes.";return}
   var tabela=el("div");tabela.style.overflowX="auto";
   var table=el("table");table.style.cssText="width:100%;border-collapse:collapse;min-width:420px";
-  var head=el("tr");["Nome","Data"].forEach(function(t){var th=el("th",null,t);th.style.cssText="text-align:left;padding:9px;border-bottom:1px solid var(--bd)";head.appendChild(th)});table.appendChild(head);
-  lista.slice().reverse().forEach(function(p){var tr=el("tr");[p.nome,p.ts?new Date(p.ts).toLocaleString("pt-BR"):""].forEach(function(v){var td=el("td",null,v);td.style.cssText="padding:9px;border-bottom:1px solid var(--bd);font-size:.9rem";tr.appendChild(td)});table.appendChild(tr)});
+  var head=el("tr");["Nome","Data","Ações"].forEach(function(t){var th=el("th",null,t);th.style.cssText="text-align:left;padding:9px;border-bottom:1px solid var(--bd)";head.appendChild(th)});table.appendChild(head);
+  lista.slice().reverse().forEach(function(p){
+   var tr=el("tr");
+   [p.nome,p.ts?new Date(p.ts).toLocaleString("pt-BR"):""].forEach(function(v){var td=el("td",null,v);td.style.cssText="padding:9px;border-bottom:1px solid var(--bd);font-size:.9rem";tr.appendChild(td)});
+   var td=el("td");td.style.cssText="padding:9px;border-bottom:1px solid var(--bd)";
+   var actions=el("div","acoes-pessoa"),edit=el("button","acao editar","✏️ Editar"),del=el("button","acao excluir","🗑️ Excluir");
+   edit.type=del.type="button";
+   edit.onclick=function(){
+    var novo=prompt("Edite o nome do participante:",p.nome||"");
+    if(novo===null)return;novo=novo.trim();if(novo.length<2){alert("Informe um nome com pelo menos 2 caracteres.");return}
+    edit.disabled=true;
+    fetch("/api/pessoas/"+encodeURIComponent(p.id),{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({nome:novo})})
+     .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.erro||"Falha ao editar.");return d})})
+     .then(function(){carregarPessoas();flashMsg("Nome atualizado com sucesso.")})
+     .catch(function(e){alert(e.message)}) .finally(function(){edit.disabled=false});
+   };
+   del.onclick=function(){
+    if(!confirm("Tem certeza de que deseja excluir a participação de "+(p.nome||"este participante")+"? Esta ação não pode ser desfeita."))return;
+    del.disabled=true;
+    fetch("/api/pessoas/"+encodeURIComponent(p.id),{method:"DELETE"})
+     .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.erro||"Falha ao excluir.");return d})})
+     .then(function(){carregarPessoas();flashMsg("Participação excluída.")})
+     .catch(function(e){alert(e.message)}) .finally(function(){del.disabled=false});
+   };
+   actions.appendChild(edit);actions.appendChild(del);td.appendChild(actions);tr.appendChild(td);table.appendChild(tr);
+  });
   tabela.appendChild(table);box.appendChild(tabela);
  }).catch(function(){document.getElementById("participantes").textContent="Não foi possível carregar os participantes."})
 }

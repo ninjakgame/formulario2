@@ -55,3 +55,10 @@ NOVIDADES DESTA VERSÃO
 - No painel, use “Exportar Excel” para baixar .xlsx ou “Exportar PDF” para baixar um relatório PDF com os dados e respostas. Os dois botões ficam no topo do painel administrativo.
 - As exportações são protegidas pela mesma senha do painel administrativo. Mantenha esses arquivos em local seguro, pois contêm dados pessoais.
 - Depois de substituir os arquivos no GitHub, o Render instalará as dependências ExcelJS e PDFKit durante `npm install`.
+
+
+RECURSOS ADMINISTRATIVOS ADICIONADOS
+- Na tabela Participantes, o botão “Editar” permite corrigir o nome de uma participação.
+- O botão “Excluir” remove permanentemente aquela participação e suas respostas do banco de dados.
+- Após concluir o questionário, o participante pode clicar em “Responder novamente” para preencher e enviar uma nova participação.
+- O sistema não bloqueia mais o formulário com base no navegador; cada novo envio é registrado como uma nova participação.
