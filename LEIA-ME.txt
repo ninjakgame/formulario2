@@ -62,3 +62,13 @@ RECURSOS ADMINISTRATIVOS ADICIONADOS
 - O botão “Excluir” remove permanentemente aquela participação e suas respostas do banco de dados.
 - Após concluir o questionário, o participante pode clicar em “Responder novamente” para preencher e enviar uma nova participação.
 - O sistema não bloqueia mais o formulário com base no navegador; cada novo envio é registrado como uma nova participação.
+
+
+IMPORTAR PARTICIPANTES PELO EXCEL
+- Entre no painel administrativo (/admin) e clique em “Exportar Excel” para baixar a planilha-modelo.
+- Preencha a aba “Respostas”: uma pessoa por linha, nome na primeira coluna e respostas nas colunas das 10 perguntas.
+- Não altere os títulos da primeira linha. Para perguntas de escolha única, use exatamente uma das alternativas do questionário.
+- Salve no formato .xlsx e, no painel, clique em “Importar Excel” para selecionar o arquivo.
+- As linhas válidas serão adicionadas diretamente à coleção “respostas” do MongoDB e aparecerão no painel. Linhas incompletas ou com alternativas inválidas serão ignoradas e informadas.
+- A importação aceita até 500 participantes por arquivo e arquivos de até 10 MB. Cada linha importada cria uma nova participação; evite reenviar linhas que já foram importadas para não duplicar registros.
+- A aba “Resumo” do arquivo exportado é apenas um relatório; o sistema importa os dados da aba “Respostas”.

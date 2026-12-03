@@ -194,6 +194,80 @@ app.delete("/api/pessoas/:id", auth, async (req, res) => {
   }
 });
 
+// Importar participantes de uma planilha Excel para a mesma coleção do MongoDB.
+app.post("/api/importar/excel", auth, express.raw({ type: "application/octet-stream", limit: "10mb" }), async (req, res) => {
+  try {
+    if (!Buffer.isBuffer(req.body) || !req.body.length)
+      return res.status(400).json({ erro: "Selecione um arquivo Excel (.xlsx)." });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(req.body);
+    const ws = wb.getWorksheet("Respostas") || wb.worksheets[0];
+    if (!ws || ws.rowCount < 2)
+      return res.status(400).json({ erro: 'A planilha precisa ter uma linha de cabeçalho e pelo menos um participante.' });
+    const normalizar = v => String(v == null ? "" : v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+    const cabecalhos = new Map();
+    ws.getRow(1).eachCell((cell, col) => cabecalhos.set(normalizar(cell.value), col));
+    const colunaNome = cabecalhos.get(normalizar("Nome do participante"));
+    const colunasPerguntas = PERGUNTAS.map((q, i) => cabecalhos.get(normalizar(`Pergunta ${i + 1}: ${q.t}`)));
+    if (!colunaNome || colunasPerguntas.some(c => !c))
+      return res.status(400).json({ erro: 'Cabeçalhos não reconhecidos. Use o modelo baixado em “Exportar Excel” e preencha a aba “Respostas”, sem alterar os títulos das colunas.' });
+    const registros = [], problemas = [];
+    let duplicados = 0;
+    // Compara o conteúdo completo (nome + todas as respostas), ignorando diferenças
+    // de maiúsculas/minúsculas, acentos e espaços extras. Respostas diferentes
+    // da mesma pessoa continuam podendo ser cadastradas como uma nova participação.
+    const normalizarValor = v => String(v == null ? "" : v).normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").replace(/\s+/g, " ").trim();
+    const assinatura = r => JSON.stringify([
+      normalizarValor(r.nome),
+      ...PERGUNTAS.map(q => {
+        const v = r.a?.[q.id];
+        return Array.isArray(v) ? v.map(normalizarValor).sort() : normalizarValor(v);
+      })
+    ]);
+    const existentes = await col.find({}, { projection: { nome: 1, a: 1 } }).toArray();
+    const assinaturasConhecidas = new Set(existentes.map(assinatura));
+    for (let n = 2; n <= ws.rowCount; n++) {
+      const row = ws.getRow(n);
+      const nome = String(row.getCell(colunaNome).text || "").trim().slice(0, 120);
+      const valoresLinha = colunasPerguntas.map(c => String(row.getCell(c).text || "").trim());
+      if (!nome && valoresLinha.every(v => !v)) continue;
+      if (nome.length < 2) { problemas.push(`Linha ${n}: nome ausente ou inválido.`); continue; }
+      const a = {}; let erro = "";
+      PERGUNTAS.forEach((q, i) => {
+        const bruto = valoresLinha[i];
+        if (q.tipo === "opcao") {
+          if (!q.ops.includes(bruto)) erro = `Linha ${n}: resposta inválida ou vazia na pergunta ${i + 1}.`;
+          else a[q.id] = bruto;
+        } else if (q.tipo === "multi") {
+          const itens = bruto.split(";").map(x => x.trim()).filter(Boolean);
+          if (!itens.length || !itens.every(x => q.ops.includes(x))) erro = `Linha ${n}: resposta inválida ou vazia na pergunta ${i + 1}.`;
+          else a[q.id] = [...new Set(itens)];
+        } else {
+          if (!bruto) erro = `Linha ${n}: resposta vazia na pergunta ${i + 1}.`;
+          else a[q.id] = bruto.slice(0, 500);
+        }
+      });
+      if (erro) { problemas.push(erro); continue; }
+      const registro = { nome, a, ts: Date.now() };
+      const chave = assinatura(registro);
+      if (assinaturasConhecidas.has(chave)) { duplicados++; continue; }
+      assinaturasConhecidas.add(chave); // também evita duplicatas dentro do próprio Excel
+      registros.push(registro);
+      if (registros.length + problemas.length + duplicados > 500) break;
+    }
+    if (ws.rowCount > 501) return res.status(400).json({ erro: "Importe no máximo 500 linhas de participantes por arquivo." });
+    if (registros.length) {
+      await col.insertMany(registros);
+      transmitir();
+    }
+    res.json({ ok: true, importados: registros.length, duplicados, ignorados: problemas.length, problemas: problemas.slice(0, 20), mensagem: registros.length ? "Novas participações adicionadas." : "Nenhuma informação nova encontrada. Os dados existentes foram preservados." });
+  } catch (error) {
+    console.error("Erro ao importar Excel:", error);
+    res.status(400).json({ erro: "Não foi possível ler o Excel. Confira se o arquivo é .xlsx válido." });
+  }
+});
+
 app.get("/api/exportar/excel", auth, async (req, res) => {
   try {
     const rs = await todas();

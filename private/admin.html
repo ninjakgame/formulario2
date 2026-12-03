@@ -48,7 +48,7 @@ h1{font-size:1.5rem;margin:8px 0}
 </style></head><body><main>
 <div class="top"><h1>Questionário: Quem sou eu e onde quero chegar?</h1>
  <div class="live"><b id="d" class="dot off"></b><span id="t">Conectando...</span></div>
- <div class="actions"><button class="tg" type="button" id="baixarExcel">⬇️ Exportar Excel</button><button class="tg" type="button" id="baixarPdf">📄 Exportar PDF</button><button class="tg" id="tg">📊 Ver em barras</button></div></div>
+ <div class="actions"><button class="tg" type="button" id="baixarExcel">⬇️ Exportar Excel</button><button class="tg" type="button" id="importarExcel">⬆️ Importar Excel</button><input id="arquivoExcel" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden><button class="tg" type="button" id="baixarPdf">📄 Exportar PDF</button><button class="tg" id="tg">📊 Ver em barras</button></div></div>
 <div id="flash"></div><div class="kpis" id="k"></div>
 <div class="modal-fundo" id="modalEdicao" role="dialog" aria-modal="true" aria-labelledby="tituloEdicao">
  <div class="modal"><h2 id="tituloEdicao">Editar participante</h2>
@@ -202,6 +202,18 @@ function baixarArquivo(url, nome, botao){
   .catch(function(err){var flash=document.getElementById("flash");flash.textContent="";var aviso=el("div","msg",err.message||"Não foi possível baixar o arquivo.");aviso.style.background="#fee2e2";aviso.style.color="#991b1b";flash.appendChild(aviso)})
   .finally(function(){botao.disabled=false;botao.textContent=textoOriginal});
 }
+document.getElementById("importarExcel").addEventListener("click",function(){document.getElementById("arquivoExcel").click()});
+document.getElementById("arquivoExcel").addEventListener("change",function(){
+ var arquivo=this.files&&this.files[0];if(!arquivo)return;
+ if(!/\.xlsx$/i.test(arquivo.name)){alert("Selecione um arquivo .xlsx.");this.value="";return}
+ if(!confirm("Analisar a planilha e importar somente participantes cujos dados completos (nome e respostas) ainda não estejam no sistema? Registros repetidos serão ignorados.")){this.value="";return}
+ var btn=document.getElementById("importarExcel");btn.disabled=true;btn.textContent="Importando...";
+ arquivo.arrayBuffer().then(function(bytes){return fetch("/api/importar/excel",{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:bytes})})
+ .then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.erro||"Falha na importação.");return d})})
+ .then(function(d){carregarPessoas();var msg="Análise concluída: "+d.importados+" novo(s) participante(s) adicionado(s). "+(d.duplicados||0)+" registro(s) duplicado(s) ignorado(s).";if(d.ignorados)msg+=" "+d.ignorados+" linha(s) com erro ignorada(s).";flashMsg(msg);if(d.problemas&&d.problemas.length)alert(msg+"\n\n"+d.problemas.join("\n"))})
+ .catch(function(e){alert(e.message||"Não foi possível importar o arquivo.")})
+ .finally(function(){btn.disabled=false;btn.textContent="⬆️ Importar Excel";document.getElementById("arquivoExcel").value=""});
+});
 document.getElementById("baixarExcel").addEventListener("click",function(){baixarArquivo("/api/exportar/excel","respostas-questionario.xlsx",this)});
 document.getElementById("baixarPdf").addEventListener("click",function(){baixarArquivo("/api/exportar/pdf","respostas-questionario.pdf",this)});
 
